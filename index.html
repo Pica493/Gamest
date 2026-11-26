@@ -2133,12 +2133,12 @@ async function initializeGamePushFeatures() {
     }
 }
 
-// Отправка прогресса в GamePush (теперь с sync!)
+// Отправка прогресса в GamePush (с вызовом sync для сохранения на сервере)
 async function saveProgressToGamePush() {
     if (!window.gp) return;
     try {
         gp.player.set('topScores', loadTopScores());
-        await gp.player.sync(); // <-- ВАЖНО: отправляет данные на сервер
+        await gp.player.sync();
     } catch (e) {
         console.warn('GamePush save error:', e);
     }
@@ -2156,7 +2156,7 @@ window.onGPInit = async (gp) => {
     initializeGamePushFeatures();
 };
 
-// Запуск игры (оставлено только один раз)
+// Запуск игры (вызывается ровно один раз!)
 showMenu();
 requestAnimationFrame(gameLoop);
 </script> <!-- Закрывается ОСНОВНОЙ скрипт игры -->
