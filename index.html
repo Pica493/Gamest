@@ -2138,7 +2138,7 @@ async function saveProgressToGamePush() {
     if (!window.gp) return;
     try {
         gp.player.set('topScores', loadTopScores());
-        await gp.player.sync();
+        await gp.player.sync(); // <-- ВАЖНО: отправляет данные на сервер
     } catch (e) {
         console.warn('GamePush save error:', e);
     }
@@ -2156,7 +2156,7 @@ window.onGPInit = async (gp) => {
     initializeGamePushFeatures();
 };
 
-// Запуск игры
+// Запуск игры (оставлено только один раз)
 showMenu();
 requestAnimationFrame(gameLoop);
 </script> <!-- Закрывается ОСНОВНОЙ скрипт игры -->
