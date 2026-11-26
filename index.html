@@ -859,6 +859,7 @@ function addScoreToTop(score) {
     const top5 = list.slice(0, 5);
     saveTopScores(top5);
     ysdkPushPlayerData();
+   saveProgressToGamePush();
     return top5;
 }
 
@@ -1842,20 +1843,37 @@ document.getElementById('gameOverMenuBtn').addEventListener('click', () => { aud
 document.getElementById('reviveBtn').addEventListener('click', () => {
     audio.sfxClick();
     if (!game || game.reviveUsed) return;
-    if (ysdk && ysdk.adv && ysdk.adv.showRewardedVideo) {
-        // Требование модерации: звук игры должен паузиться во время показа рекламы —
-        // иначе наша музыка/эффекты звучали бы поверх звука самого рекламного ролика.
+
+    // Проверяем, доступен ли GamePush SDK и реклама за вознаграждение
+    if (window.gp && gp.ads && typeof gp.ads.showRewarded === 'function') {
+        // Приостанавливаем звук в игре, как того требуют правила модерации
+        audio.suspend();
+
+        gp.ads.showRewarded()
+            .then((success) => {
+                if (success) {
+                    if (game) game.revive();
+                }
+            })
+            .catch((error) => {
+                console.warn('GamePush rewarded ad error:', error);
+            })
+            .finally(() => {
+                audio.ensureContext();
+            });
+
+    // Если GamePush недоступен — используем Yandex SDK (fallback)
+    } else if (ysdk && ysdk.adv && ysdk.adv.showRewardedVideo) {
         audio.suspend();
         ysdk.adv.showRewardedVideo({
             callbacks: {
                 onRewarded: () => { if (game) game.revive(); },
-                onClose: () => { audio.ensureContext(); }, // возобновляем звук после закрытия рекламы
+                onClose: () => { audio.ensureContext(); },
                 onError: (e) => { console.warn('Rewarded ad error:', e); audio.ensureContext(); },
             },
         });
     } else {
-        // SDK недоступен (например, локальное тестирование вне Яндекс Игр) — воскрешаем сразу,
-        // чтобы механику можно было проверить без реальной рекламы.
+        // SDK недоступен (например, при локальном тестировании) — воскрешаем сразу
         game.revive();
     }
 });
@@ -2094,8 +2112,87 @@ if (window.YaGames) {
     applyLanguage((navigator.language || 'ru').slice(0, 2));
 }
 
+// ============================================================
+// 8. ИНИЦИАЛИЗАЦИЯ GAMEPUSH SDK
+// ============================================================
+
+// Загрузка ранее сохранённого прогресса из GamePush
+async function initializeGamePushFeatures() {
+    if (!window.gp) return;
+    try {
+        const savedData = gp.player.toJSON();
+        if (savedData && Array.isArray(savedData.topScores) && savedData.topScores.length > 0) {
+            const merged = loadTopScores().concat(savedData.topScores);
+            merged.sort((a, b) => b.score - a.score);
+            saveTopScores(merged.slice(0, 5));
+            record = (loadTopScores()[0] && loadTopScores()[0].score) || 0;
+            recordSpan.textContent = record;
+        }
+    } catch (e) {
+        console.warn('GamePush load error:', e);
+    }
+}
+
+// Отправка прогресса в GamePush
+function saveProgressToGamePush() {
+    if (!window.gp) return;
+    try {
+        gp.player.set('topScores', loadTopScores());
+    } catch (e) {
+        console.warn('GamePush save error:', e);
+    }
+}
+
+// Колбэк, который SDK GamePush вызовет, когда будет готов к работе
+window.onGPInit = async (gp) => {
+    window.gp = gp;
+    console.log('GamePush SDK initialized');
+    try {
+        await gp.player.ready;
+    } catch (e) {
+        console.warn('GamePush player.ready error:', e);
+    }
+    initializeGamePushFeatures();
+};
+
+showMenu();
+requestAnimationFrame(gameLoop);
+   
 showMenu();
 requestAnimationFrame(gameLoop);
 </script>
+   <!-- Вставьте этот код перед закрывающим тегом </body> -->
+<script>
+  window.onGPInit = async (gp) => {
+    // Сохраняем экземпляр SDK в глобальную переменную для дальнейшего использования
+    window.gp = gp;
+    console.log('GamePush SDK initialized');
+
+    // Обязательно дождитесь синхронизации игрока с сервером, прежде чем работать с его данными
+    await gp.player.ready;
+    
+    // (Опционально) Можно сразу показать прелоадер-рекламу при загрузке игры
+    // await gp.ads.showPreloader();
+
+    // Теперь можно безопасно вызывать другие методы SDK
+    initializeGamePushFeatures();
+  };
+</script> <!-- Закрывается основной скрипт игры -->
+
+<!-- Загрузчик GamePush SDK с вашими ключами -->
+<script>
+  ((s, c, o, r, e) => {
+    var f = 0, t = {}, p = 0, m = r.length, w = [], j = u => {
+      if (f || t[u]) return; f = 1; t[u] = 1;
+      var d = c.createElement(o); d.async = 1; d.src = u + e;
+      d.onerror = () => { f = 0; n(); };
+      var a = c.getElementsByTagName(o)[0]; a.parentNode.insertBefore(d, a);
+    }, n = () => { for (var k = 0; k < w.length; k++) if (!t[w[k]]) return j(w[k]); },
+    q = () => { ++p >= m && !f && n(); };
+    r.forEach(u => s.fetch(u, { method: "HEAD" }).then(x => { x && x.ok ? (w.push(u), j(u)) : q(); }).catch(q));
+    s.setTimeout(() => { f || n(); }, 5000);
+  })(window, document, "script", atob("aHR0cHM6Ly9ncy5lcG9uZXNoLmNvbS9zZGsvZ2FtZS1zY29yZS5qcyxodHRwczovL3MzLmdhbWVwdXNoLmNvbS9maWxlcy9ncy9zZGsvZ2FtZS1zY29yZS5qcyxodHRwczovL3MzLWV1LmdhbWVwdXNoLmNvbS9zZGsvZ2FtZS1zY29yZS5qcyxodHRwczovL2dhbWVwdXNoLmNvbS9zZGsvZ2FtZS1zY29yZS5qcw==").split(","), "?projectId=32317&publicToken=5NADG0YMzqlnGTE1YN9fBWLxEnuKa1&callback=onGPInit");
+</script>
+
 </body>
 </html>
