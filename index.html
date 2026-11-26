@@ -2133,11 +2133,12 @@ async function initializeGamePushFeatures() {
     }
 }
 
-// Отправка прогресса в GamePush
-function saveProgressToGamePush() {
+// Отправка прогресса в GamePush (теперь с sync!)
+async function saveProgressToGamePush() {
     if (!window.gp) return;
     try {
         gp.player.set('topScores', loadTopScores());
+        await gp.player.sync();
     } catch (e) {
         console.warn('GamePush save error:', e);
     }
@@ -2155,29 +2156,10 @@ window.onGPInit = async (gp) => {
     initializeGamePushFeatures();
 };
 
+// Запуск игры
 showMenu();
 requestAnimationFrame(gameLoop);
-   
-showMenu();
-requestAnimationFrame(gameLoop);
-</script>
-   <!-- Вставьте этот код перед закрывающим тегом </body> -->
-<script>
-  window.onGPInit = async (gp) => {
-    // Сохраняем экземпляр SDK в глобальную переменную для дальнейшего использования
-    window.gp = gp;
-    console.log('GamePush SDK initialized');
-
-    // Обязательно дождитесь синхронизации игрока с сервером, прежде чем работать с его данными
-    await gp.player.ready;
-    
-    // (Опционально) Можно сразу показать прелоадер-рекламу при загрузке игры
-    // await gp.ads.showPreloader();
-
-    // Теперь можно безопасно вызывать другие методы SDK
-    initializeGamePushFeatures();
-  };
-</script> <!-- Закрывается основной скрипт игры -->
+</script> <!-- Закрывается ОСНОВНОЙ скрипт игры -->
 
 <!-- Загрузчик GamePush SDK с вашими ключами -->
 <script>
